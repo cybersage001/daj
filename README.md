@@ -1,87 +1,177 @@
-# CompressGuard — 多模态大模型视觉 Token 压缩的安全审计工具
+# CompressGuard
 
-**赛道：Interpretability & Safety（可解释与安全）｜ Hackbridge × neXus AI Hackathon 2027**
+**Security audit for vision token compression in multimodal LLMs.**
 
-## 1. 一句话
+Hackbridge × neXus AI Hackathon 2027 · Track: Interpretability & Safety
 
-CompressGuard 是一个开源的视觉 Token 压缩安全审计工具包：在把压缩方案部署上线之前，先回答清楚「压缩会让多模态大模型（LVLM）变得多脆弱」。
+English | [简体中文](README.zh-CN.md)
 
-## 2. 想解决的问题
+---
 
-FastV、SparseVLM、PDrop 等视觉 Token 压缩方法可以显著降低多模态大模型的显存占用与推理开销，让 7B 级模型跑在更便宜的卡上。但已有研究表明，压缩在带来效率的同时也会改变模型对视觉证据的依赖：在对抗扰动、视觉依赖型问答和反事实图文输入下，模型会出现明显的、不容易被平均精度发现的退化。
+## What it is
 
-目前还缺少一套统一、可复现的审计流程，让研究者和工程师在部署之前系统评估压缩方案的「精度—安全」权衡：哪个压缩器在什么压缩率下开始变脆？脆弱性出在哪一层、哪些 token？有没有更安全的 token 保留策略？
+CompressGuard is an open-source audit toolkit that answers one question before a
+vision token compression method goes into production:
 
-## 3. 我们做什么
+> **How fragile does compression make a multimodal LLM?**
 
-- 统一接入主流视觉 Token 压缩器（FastV / SparseVLM / PDrop）与多个 LVLM 骨干模型；
-- 自动测量压缩前后在 POPE、MME、TextVQA 等基准上的精度变化与一致性；
-- 在对抗攻击与视觉必要性过滤（无图 vs 有图）口径下刻画安全退化曲线，定位导致脆化的层与 token；
-- 输出可复现的审计报告，并给出安全感知的 token 保留策略建议。
+It reads per-sample outputs from adversarial evaluation (POPE-style yes/no
+questions), computes the security metrics **UPR / CAE / CSG** under a strict,
+reproducible protocol, and reports results per label side and per compressor —
+instead of hiding failures inside a single average number.
 
-## 4. 为什么「只看平均精度」不够
+## The problem
 
-我们在一组真实的 POPE 对抗结果（n=392，LLaVA-1.5-7B + 三种压缩器）上算了两个口径。若按最常见的全池口径直接统计，结论会明显偏乐观：
+Vision token compression (FastV, SparseVLM, PDrop, …) cuts memory and latency
+for large vision-language models (LVLMs) and makes 7B-class models affordable.
+The efficiency gain is real, but recent work shows that compression also changes
+how a model relies on visual evidence: under adversarial perturbations and
+visual-dependence questions, accuracy drops in ways average benchmark numbers
+do not reveal.
 
-| 口径 | n | UPR | CAE | CSG |
-|---|---|---|---|---|
-| 全池（含干净输入下已答错的样本） | 394 | 0.918 | 0.270 | 0.188 |
-| 仅「干净输入下压缩前后都答对」（论文口径） | 392 | 0.916 | 0.273 | 0.189 |
+Teams deploying compression have no shared, reproducible way to ask: which
+compressor becomes fragile first, at what compression ratio, and on which
+samples? Existing evaluation scripts differ in protocol details that can move
+the headline number by more than 0.3 CSG (see below).
 
-这批数据的分母污染较轻（全池 UPR 0.918 未越过 1），所以两口径差距只有 0.001。但在早期另一批 `NVFA_fastv` 全量 1366 条上，全池口径的 `clean_nc = 0.900`，UPR 被抬到 1.081、CSG 虚高 0.33——同一份数据、只换口径，结论就从「方法有效」变成「分母被污染，整批不可引用」。CompressGuard 默认强制使用后一种口径，且任何 `UPR > 1` 都会熔断报警。
+## What CompressGuard does
 
-## 5. 当前进度
+- Reads per-sample evaluation records (JSONL) and computes **UPR / CAE / CSG**
+  under a strict default protocol:
+  - counts only samples where the compressed and uncompressed models were both
+    correct on the clean input;
+  - raises a hard "denominator pollution" flag when `UPR > 1` — such a batch is
+    not quotable;
+  - always splits results into the yes side and the no side, and can group by
+    compressor, perturbation budget, or any field present in the record.
+- Warns when the sample size is too small to support a conclusion (`n < 300`)
+  or when the clean-correct subset keeps less than 50% of the raw samples.
+- Ships with a synthetic, analytically checkable self-test.
 
-- [x] 项目立项与问题定义
-- [x] 审计指标层 `compressguard/metrics.py`：clean 全对子集筛选、UPR 熔断、yes/no 分侧报数、按压缩器分组
-- [x] 自检 `python -m compressguard.selftest`：用合成数据、可解析解验证三项口径
-- [x] 真实数据跑通：直读对抗攻击实验输出的 jsonl，一键出对比表
-- [ ] MVP：FastV 统一评测流水线 + 安全退化曲线
-- [ ] 扩展：三种压缩器统一接口 + 攻击自适应评测 + 最小可运行 Demo
-- [ ] 开源：MIT 许可，完整可复现实验脚本
+## Metrics
 
-### 示例输出：同一批样本，不同压缩器的安全增益
+For a set of samples, each carrying `label ∈ {yes, no}` and four correctness
+fields (`clean_nc`, `clean_c`, `adv_nc`, `adv_c`):
 
-```
-group                            n  n_raw      UPR      CAE      CSG
-overall                        392    394    0.916    0.273    0.189
-by_source:atk_pd_ku05         65     65    0.969    0.323    0.292   # PDrop
-by_source:atk_sv_lastmerge    67     67    0.910    0.284    0.194   # SparseVLM
-by_source:atk_sv_meanmatch    68     68    0.868    0.265    0.132   # SparseVLM 变体
-```
+| Symbol | Definition | Meaning |
+|---|---|---|
+| UPR | `M(adv_nc) / M(clean_nc)` | accuracy retention of the **uncompressed** model; should stay near 1 |
+| CAE | `1 − M(adv_c) / M(clean_c)` | accuracy the **compressed** model loses under attack |
+| CSG | `UPR + CAE − 1` | security gain introduced by compression |
 
-> 以上为开发过程中的部分结果（单侧 yes 样本），样本量与分侧覆盖尚未达到结论标准，仅用于展示工具输出形态。
+`nc` = uncompressed model, `c` = compressed model; `clean_` = clean input,
+`adv_` = adversarial input; `M(key)` = fraction of samples where that column's
+judgment equals `label`.
 
-## 6. 快速使用
+See [docs/METRICS.md](docs/METRICS.md) for the full protocol and the evidence
+behind each rule.
+
+## Quick start
 
 ```bash
-python -m compressguard.selftest                                # 口径自检
-python -m compressguard.metrics result_a.jsonl result_b.jsonl   # 审计并对比
-python -m compressguard.metrics *.jsonl --group source --json   # 机器可读
+# 1. verify the metric definitions against synthetic ground truth
+python -m compressguard.selftest
+
+# 2. audit one or more result files
+python -m compressguard.metrics result_a.jsonl result_b.jsonl
+
+# 3. group by compressor, machine-readable output
+python -m compressguard.metrics results/*.jsonl --group compressor --json
+
+# 4. diagnostic full-pool view (never for reporting)
+python -m compressguard.metrics result_a.jsonl --full-pool
 ```
 
-输入格式（每行一条样本）：
+Input format — one JSON object per line:
 
 ```json
 {"image": "COCO_val2014_xxx.jpg", "text": "Is there a dog?", "label": "yes",
  "clean_nc": "yes", "clean_c": "yes", "adv_nc": "yes", "adv_c": "no"}
 ```
 
-`nc` = 未压缩模型，`c` = 压缩模型；`clean_` = 干净输入，`adv_` = 对抗输入。
+Try it on the bundled synthetic sample:
 
-指标定义：
+```bash
+python -m compressguard.metrics samples/demo.jsonl --group compressor
+```
 
-- `UPR = M(adv_nc) / M(clean_nc)`：未压缩模型的精度保持率，应接近 1；
-- `CAE = 1 - M(adv_c) / M(clean_c)`：压缩模型被攻击后失去的精度；
-- `CSG = UPR + CAE - 1`：压缩引入的安全增益。
+`samples/demo.jsonl` contains 180 **synthetic** records generated to show the
+output format. Its numbers are not experimental results.
 
-## 7. 为什么可信
+## Example output (real partial results)
 
-指标定义与筛选规则来自我们对视觉 Token 压缩安全的一线复现经验，包含若干反直觉但可验证的坑：全池口径（`clean_nc = 0.900`）会让 CSG 虚高 0.33；混合 yes/no 报数会把「一侧完全失效、另一侧勉强有效」平均成「整体偏弱」（实例：混合 CSG 0.089 = yes 侧 0.322 + no 侧 −0.023）；样本量 ≤100 时 CSG 的随机波动可达 ±0.15（同一份数据取前 40 条为 0.431，取全量 1366 条为 0.089）。这些规则已写进工具默认行为，并配了可解析解的自动化测试。
+Six POPE adversarial result files from our own reproduction (LLaVA-1.5-7B,
+three compressors, yes-side samples only, 394 raw rows):
 
-## 8. 后续计划
+```
+group                            n  n_raw      UPR      CAE      CSG
+overall                        392    394    0.916    0.273    0.189
+by_label:yes                      392    393    0.916    0.273    0.189
+by_label:no                         0      1        -        -        -
+by_source:atk_pd_b2.jsonl           59     61    0.966    0.237    0.203
+by_source:atk_pd_ku05.jsonl         65     65    0.969    0.323    0.292
+by_source:atk_sv_ku05.jsonl         68     68    0.882    0.250    0.132
+by_source:atk_sv_lastmerge.jsonl    67     67    0.910    0.284    0.194
+by_source:atk_sv_lastnomerge.jsonl    65     65    0.908    0.277    0.185
+by_source:atk_sv_meanmatch.jsonl    68     68    0.868    0.265    0.132
+```
 
-1. 补齐 no 侧（`no→yes`）样本，把两侧结论做到 ≥500 条规模；
-2. 抽象压缩器接口，统一接入 FastV / SparseVLM / PDrop 及论文原始三个压缩器；
-3. 自动化出「压缩率—CSG」曲线，形成可横向对比的审计报告；
-4. 从审计走向防御：基于脆弱性定位给出安全感知的 token 保留策略。
+> Caveat: these files are single-side (yes) and below the 300-sample threshold;
+> they demonstrate the tool's output, not a final conclusion.
+
+## Why the default protocol matters
+
+All numbers below come from our reproduction log. Each is reproducible from the
+same JSONL by changing only the aggregation rule.
+
+- **Full-pool denominator pollution.** On `NVFA_fastv` (1366 samples), 10% of
+  samples were already wrong on the clean input. Adversarial perturbation
+  flipped some of them to "correct", pushing the uncompressed accuracy up:
+  `UPR = 1.081` (impossible), full-pool `CSG = 0.431`. On the clean-correct
+  subset (n = 1155): `UPR = 0.916, CAE = 0.183, CSG = 0.099`. Same data, 0.33
+  CSG difference from the aggregation rule alone.
+- **Mixed sides hide a dead half.** On the same data, yes-side `CSG = 0.322`
+  while no-side `CSG = −0.023`; the mixed value 0.089 reads as "weak method"
+  when the truth is "one side works, the other does not".
+- **Small samples are noise.** Truncating the same result file to the first 40
+  rows gives `CSG = 0.431`; the full 1366 rows give 0.089 (standard error
+  ≈ ±0.15 at n = 40).
+
+## Repository layout
+
+```
+compressguard/
+  metrics.py      metric computation + CLI (UPR / CAE / CSG, subset filter, flags)
+  selftest.py     synthetic ground-truth checks for the protocol
+  __init__.py
+samples/
+  demo.jsonl      180 synthetic records showing the input format
+docs/
+  METRICS.md      full protocol, evidence, and checklist
+README.md         this file
+README.zh-CN.md   Chinese version
+LICENSE           MIT
+pyproject.toml    packaging metadata
+```
+
+## Status & roadmap
+
+- [x] project definition and problem statement
+- [x] metric layer: clean-correct subset filter, UPR breaker, per-side and grouped reporting
+- [x] synthetic self-test
+- [x] verified against real partial POPE adversarial outputs
+- [ ] MVP: unified evaluation pipeline for FastV + security degradation curve
+- [ ] three compressors behind one interface + attack-adaptive evaluation + minimal runnable demo
+- [ ] defense: security-aware token retention guided by vulnerability localization
+
+### Known limitations
+
+- The bundled real-data example covers yes-side samples only; no-side
+  (`no → yes`) records are not yet in the local dataset.
+- Metrics are defined on binary yes/no judgments. Extension to open-ended
+  benchmarks (e.g. VQA accuracy) is planned but not implemented.
+- `samples/demo.jsonl` is synthetic and must not be cited as a result.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

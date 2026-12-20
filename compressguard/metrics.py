@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from dataclasses import dataclass, field, asdict
 from typing import Iterable, Optional
 
@@ -132,7 +133,7 @@ def main() -> None:
     for p in a.jsonl:
         rows = load_jsonl(p)
         for r in rows:
-            r.setdefault("source", p)
+            r.setdefault("source", os.path.basename(p))
         all_rows.extend(rows)
 
     res = report(all_rows, subset=not a.full_pool, group=a.group or "source")

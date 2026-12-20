@@ -1,13 +1,17 @@
 # compressguard
 
-CompressGuard 的核心包：视觉 Token 压缩安全审计指标与命令行工具。
+Core package of CompressGuard: security metrics and CLI for vision token
+compression audit.
 
-- `metrics.py`：读 jsonl → 输出 UPR / CAE / CSG（混合、分侧、分组），强制 clean 全对子集与 UPR 熔断。
-- `selftest.py`：合成数据可解析解自检。
+- `metrics.py` — reads JSONL evaluation records, computes UPR / CAE / CSG
+  (overall, per label side, per group) with the clean-correct subset filter
+  and the UPR breaker enabled by default.
+- `selftest.py` — synthetic, analytically checkable protocol tests.
 
 ```bash
 python -m compressguard.selftest
-python -m compressguard.metrics ../samples/demo.jsonl
+python -m compressguard.metrics ../samples/demo.jsonl --group compressor
 ```
 
-完整说明见仓库根目录 [README](../README.md)。
+See the repository root [README](../README.md) for the full documentation and
+[docs/METRICS.md](../docs/METRICS.md) for the audit protocol.
