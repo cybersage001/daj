@@ -10,7 +10,9 @@ Hackbridge × neXus AI Hackathon 2027 · 赛道：Interpretability & Safety（�
 
 ## 在线 Demo
 
-<https://cybersage001.github.io/daj/>
+<https://compressguard-audit.app.workbuddy.host/?sharecode=5NSRVLFOD5>
+
+（GitHub Pages 镜像：<https://cybersage001.github.io/daj/>，需在仓库 Settings → Pages 选 main / docs 开启）
 
 `docs/index.html` 是纯浏览器端的审计页面（全部计算在本地完成，数据不上传）。可加载内置真实部分结果（394 条）或任意本地 JSONL 文件，按与 `compressguard/metrics.py` 完全一致的规则计算 UPR / CAE / CSG。
 

@@ -10,7 +10,9 @@ English | [简体中文](README.zh-CN.md)
 
 ## Live demo
 
-<https://cybersage001.github.io/daj/>
+<https://compressguard-audit.app.workbuddy.host/?sharecode=5NSRVLFOD5>
+
+(GitHub Pages mirror: <https://cybersage001.github.io/daj/> — activate via Settings → Pages → main / docs.)
 
 A static, in-browser version of the audit (`docs/index.html`, everything runs
 locally in the page). It loads the bundled real partial results (394 rows) or
