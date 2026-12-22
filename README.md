@@ -8,6 +8,15 @@ English | [简体中文](README.zh-CN.md)
 
 ---
 
+## Live demo
+
+<https://cybersage001.github.io/daj/>
+
+A static, in-browser version of the audit (`docs/index.html`, everything runs
+locally in the page). It loads the bundled real partial results (394 rows) or
+any local JSONL file, and computes UPR / CAE / CSG with the same rules as
+`compressguard/metrics.py`.
+
 ## What it is
 
 CompressGuard is an open-source audit toolkit that answers one question before a
@@ -147,6 +156,7 @@ compressguard/
 samples/
   demo.jsonl      180 synthetic records showing the input format
 docs/
+  index.html      browser demo (single page, works offline)
   METRICS.md      full protocol, evidence, and checklist
 README.md         this file
 README.zh-CN.md   Chinese version

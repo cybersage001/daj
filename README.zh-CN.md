@@ -8,6 +8,14 @@ Hackbridge × neXus AI Hackathon 2027 · 赛道：Interpretability & Safety（�
 
 ---
 
+## 在线 Demo
+
+<https://cybersage001.github.io/daj/>
+
+`docs/index.html` 是纯浏览器端的审计页面（全部计算在本地完成，数据不上传）。可加载内置真实部分结果（394 条）或任意本地 JSONL 文件，按与 `compressguard/metrics.py` 完全一致的规则计算 UPR / CAE / CSG。
+
+---
+
 ## 它是什么
 
 CompressGuard 是一个开源审计工具包，在视觉 Token 压缩方案上线之前回答一个问题：
@@ -113,6 +121,7 @@ compressguard/
 samples/
   demo.jsonl      180 条合成记录，展示输入格式
 docs/
+  index.html      浏览器端 Demo（单页，离线可用）
   METRICS.md      完整口径、依据与自检清单
 README.md         英文版
 README.zh-CN.md   本文件
